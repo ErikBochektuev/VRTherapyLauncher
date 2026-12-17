@@ -228,3 +228,8 @@ function saveConfig(patch) {
 ipcMain.handle('config:get', () => loadConfig());
 
 ipcMain.handle('config:set', (_e, patch) => saveConfig(patch));
+
+ipcMain.handle('get-install-dir', () => {
+  const cfg = loadConfig();
+  return cfg.installDir ?? null;
+});
