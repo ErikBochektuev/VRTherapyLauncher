@@ -19,9 +19,10 @@ function selectMap(map: Maps) {
 
 // Запуск игры
 async function startGame() {
-    if (!selectedMap.value) return ;
-    // const gamePath: string = 'C:/UEProjects/exe/Windows/VRTherapy.exe'
     const gamePath = game.installDir
+    if (!selectedMap.value || !gamePath) return ;
+    // const gamePath: string = 'C:/UEProjects/exe/Windows/VRTherapy.exe'
+    
     // const args = ['-fullscreen', '-RCWebControlEnable']
     // const args = ['L_XRTemplate','-fullscreen', '-RCWebControlEnable']
     const args = [selectedMap.value,'-fullscreen', '-RCWebControlEnable']
@@ -58,7 +59,7 @@ async function startDownload() {
   const unsubscribe = window.electronAPI.onDownloadProgress((data) => {
     received.value = data.received;
     total.value = data.total;
-    progress.value = data.percent;
+    progress.value = data.percent!;
   });
 
   try {
