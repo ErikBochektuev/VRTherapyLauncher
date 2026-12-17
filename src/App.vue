@@ -2,6 +2,8 @@
 import { ref } from 'vue';
 const status = ref('');
 
+
+// Выбор карты
 const MAPS = ['L_XRTemplate', 'Meadow_Island_01'] as const;
 type Maps = typeof MAPS[number]; // 'L_XRTemplate' | 'Meadow_Island_01'
 
@@ -11,6 +13,7 @@ function selectMap(map: Maps) {
     selectedMap.value = map 
 }
 
+// Запуск игры
 async function startGame() {
     if (!selectedMap.value) return ;
     const gamePath: string = 'C:/UEProjects/exe/Windows/VRTherapy.exe'
@@ -23,10 +26,45 @@ async function startGame() {
     status.value = result.success ? 'Игра запущена' : 'Ошибка' + result.error
 }
 
+// Скачивание игры
 async function downloadGame() {
     const url = `https://github.com/ErikBochektuev/VRTherapy/releases/download/v0.0.1/VRTherapy_Setup.exe`
-
     await window.electronAPI.downloadAndInstall(url)
+}
+
+// Отображение прогресса скачивания
+const progress = ref<number>(0)
+const received = ref<number>(0)
+const total = ref<number>(0)
+const downloading = ref<boolean>(false)
+
+function formatBytes(bytes: number) {
+    if (!bytes) return '0 Б'
+
+    const units = ['Б','КБ','МБ','ГБ']
+    const i = Math.floor(Math.log(bytes) / Math.log(1024))
+    return (bytes / Math.pow(1024,i)).toFixed(1) + ' ' + units[i]
+}
+
+async function startDownload() {
+  downloading.value = true;
+  progress.value = 0;
+  
+  const unsubscribe = window.electronAPI.onDownloadProgress((data) => {
+    received.value = data.received;
+    total.value = data.total;
+    progress.value = data.percent;
+  });
+
+  try {
+    await window.electronAPI.downloadAndInstall('https://github.com/ErikBochektuev/VRTherapy/releases/download/v0.0.1/VRTherapy_Setup.exe');
+    // успех
+  } catch (e) {
+    console.error('Ошибка загрузки:', e);
+  } finally {
+    downloading.value = false;
+    unsubscribe();
+  }
 }
 </script>
 
@@ -42,7 +80,22 @@ async function downloadGame() {
             {{ selectedMap ? `Выбранная карта: ${selectedMap}` : 'Карта не выбрана' }}
         </h2>
         <button @click="startGame">Играть</button>
-        <button @click="downloadGame">Установить</button>
+        <button @click="startDownload">{{ downloading ? 'Установка...' : 'Установить' }}</button>
+        <div v-if="downloading">
+            <progress
+                v-if="progress !== null"
+                :value="progress"
+                max="100"
+            />
+            <div v-else>
+                Скачано: {{ formatBytes(received) }}
+            </div>
+
+            <div v-if="total">
+                {{ formatBytes(received) }} / {{ formatBytes(total) }}
+                ({{ progress?.toFixed(1) }}%)
+            </div>
+        </div>
     </div>
 </template>
 

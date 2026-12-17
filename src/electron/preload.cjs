@@ -7,5 +7,10 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('electronAPI', {
   // Внутри обхекта создаем функцию, запускающую игру
   launchGame: (gamePath, args) => ipcRenderer.invoke('launch-game', gamePath, args),
-  downloadAndInstall: (installUrl) => ipcRenderer.invoke('download', installUrl)
+  downloadAndInstall: (installUrl) => ipcRenderer.invoke('download', installUrl),
+  onDownloadProgress: (callback) => {
+    const listener = (_event, data) => callback(data);
+    ipcRenderer.on('download-progress', listener);
+    return () => ipcRenderer.removeListener('download-progress', listener)
+  }
 });

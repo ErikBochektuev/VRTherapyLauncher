@@ -59,8 +59,14 @@ ipcMain.handle('download', async (event, url) => {
   console.log('Старт загрузки');
   const installerPath = path.join(app.getPath('temp'), 'VRTherapy_Setup.exe');
 
+  const sendProgress = (data) => {
+    if (!event.sender.isDestroyed()) {
+      event.sender.send('download-progress', data);
+    }
+  };
+
   try {
-    await downloadFile(url, installerPath, 0);
+    await downloadFile(url, installerPath, 0, sendProgress);
     console.log('Файл успешно скачан');
 
     const code = await runInstaller(installerPath);
@@ -72,24 +78,26 @@ ipcMain.handle('download', async (event, url) => {
   } catch (err) {
     console.error('Ошибка:', err);
     fs.unlink(installerPath, () => {});
-    throw err; // ipcMain.handle сам превратит в rejected promise
+    throw err;
   }
 });
 
-function downloadFile(url, dest, redirects = 0) {
+function downloadFile(url, dest, redirects = 0, onProgress = () => {}) {
   return new Promise((resolve, reject) => {
     if (redirects > 5) return reject(new Error('Слишком много редиректов'));
 
-    const lib = url.startsWith('https') ? https : http;
+    // ВАЖНО: у вас в коде используется http, но он не импортирован!
+    const lib = url.startsWith('https') ? https : require('http');
 
     const req = lib.get(url, (res) => {
       console.log(`Ответ: ${res.statusCode}`);
 
       // Редирект
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
-        res.resume(); // важно: сбросить тело редиректа
+        res.resume();
         console.log(`Редирект → ${res.headers.location}`);
-        return downloadFile(res.headers.location, dest, redirects + 1)
+        // Сохраняем onProgress при редиректе!
+        return downloadFile(res.headers.location, dest, redirects + 1, onProgress)
           .then(resolve, reject);
       }
 
@@ -98,19 +106,43 @@ function downloadFile(url, dest, redirects = 0) {
         return reject(new Error(`Ошибка скачивания: ${res.statusCode}`));
       }
 
-      // Создаём поток ТОЛЬКО здесь — после финального 200
+      // Content-Length может отсутствовать (chunked), тогда total = 0
+      const total = parseInt(res.headers['content-length'] || '0', 10);
+      let received = 0;
+
+      // Троттлинг: не спамим в renderer на каждый чанк (чанки бывают по 16 КБ)
+      let lastSent = 0;
+      const THROTTLE_MS = 100;
+
+      res.on('data', (chunk) => {
+        received += chunk.length;
+        const now = Date.now();
+        if (now - lastSent >= THROTTLE_MS) {
+          lastSent = now;
+          onProgress({
+            received,
+            total,
+            percent: total > 0 ? Math.min(100, (received / total) * 100) : null,
+          });
+        }
+      });
+
       const file = fs.createWriteStream(dest);
 
-      // pipeline корректно закроет оба потока и пробросит ошибки
       pipeline(res, file)
         .then(() => {
+          // Финальный «100%» — на случай, если последний чанк не попал в троттлинг
+          onProgress({
+            received,
+            total,
+            percent: total > 0 ? 100 : null,
+          });
           console.log('Все данные записаны в файл');
           resolve();
         })
         .catch(reject);
     });
 
-    // Таймаут на подключение и на «молчание» сокета
     req.setTimeout(60_000, () => {
       req.destroy(new Error('Таймаут загрузки'));
     });
