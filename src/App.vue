@@ -1,5 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { ref, onMounted } from 'vue';
+import { useGameStore } from './stores/game';
+
+const game = useGameStore()
+
 const status = ref('');
 
 
@@ -16,7 +20,8 @@ function selectMap(map: Maps) {
 // Запуск игры
 async function startGame() {
     if (!selectedMap.value) return ;
-    const gamePath: string = 'C:/UEProjects/exe/Windows/VRTherapy.exe'
+    // const gamePath: string = 'C:/UEProjects/exe/Windows/VRTherapy.exe'
+    const gamePath = game.installDir
     // const args = ['-fullscreen', '-RCWebControlEnable']
     // const args = ['L_XRTemplate','-fullscreen', '-RCWebControlEnable']
     const args = [selectedMap.value,'-fullscreen', '-RCWebControlEnable']
@@ -57,8 +62,12 @@ async function startDownload() {
   });
 
   try {
-    await window.electronAPI.downloadAndInstall('https://github.com/ErikBochektuev/VRTherapy/releases/download/v0.0.1/VRTherapy_Setup.exe');
-    // успех
+    const result = await window.electronAPI.downloadAndInstall('https://github.com/ErikBochektuev/VRTherapy/releases/download/v0.0.1/VRTherapy_Setup.exe');
+    
+    if (result.success && result.installPath) {
+        await game.setInstallDir(result.installPath)
+    }    
+
   } catch (e) {
     console.error('Ошибка загрузки:', e);
   } finally {
@@ -66,6 +75,10 @@ async function startDownload() {
     unsubscribe();
   }
 }
+
+onMounted(async () => {
+    await game.load()
+})
 </script>
 
 <template>
@@ -79,8 +92,8 @@ async function startDownload() {
         <h2>
             {{ selectedMap ? `Выбранная карта: ${selectedMap}` : 'Карта не выбрана' }}
         </h2>
-        <button @click="startGame">Играть</button>
-        <button @click="startDownload">{{ downloading ? 'Установка...' : 'Установить' }}</button>
+        <button @click="startGame" v-if="game.installDir">Играть</button>
+        <button @click="startDownload" v-else >{{ downloading ? 'Установка...' : 'Установить' }}</button>
         <div v-if="downloading">
             <progress
                 v-if="progress !== null"
